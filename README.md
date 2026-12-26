@@ -1,6 +1,6 @@
 # Optical Dimers
 
-This repository contains the local Python implementation for simulating and
+This repository contains the Python implementation for simulating and
 analysing two coupled optical emitters (an optical dimer). The main workflows
 are provided as Jupyter notebooks.
 
