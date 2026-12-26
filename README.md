@@ -1,74 +1,73 @@
-# Optical Dimers Simulation Codebase
 # Optical Dimers
 
 This repository contains the local Python implementation for simulating and
 analysing two coupled optical emitters (an optical dimer). The main workflows
-are provided as Jupyter notebooks in `local_version/`.
+are provided as Jupyter notebooks.
 
 ## Project layout
 
 ```text
-local_version/
-   optical_dimers.ipynb       Main simulation and analysis notebook
-   entanglement.ipynb         Two-photon and entanglement analysis
-   debugger.py                Script for interactive/debugging workflows
-   sys_params.py              Constants and system configuration
-   system_ops.py              System operators and vector utilities
-   br_tensor.py               Bloch-Redfield tensor construction
-   rates.py                   Spectral and transition-rate calculations
-   spectral_dens.py           Spectral-density functions
-   analysis.py                Core, emission, and entanglement analyses
-   files/dipole_positions/    Dipole-position input data
+optical_dimers.ipynb       Main simulation and analysis notebook
+entanglement.ipynb         Two-photon and entanglement analysis
+sys_params.py              Constants and system configuration
+system_ops.py              System operators and vector utilities
+br_tensor.py               Bloch-Redfield tensor construction
+rates.py                   Spectral and transition-rate calculations
+analysis.py                Core, emission, and entanglement analyses
+metrology.py               Classical and quantum Fisher information
+photon_state.py            Wigner-Weisskopf two-photon amplitude calculations
+files/dipole_positions/    Dipole-position input data
 ```
 
 ## Requirements
 
-The code uses Python and scientific-computing packages including:
+Install the project dependencies in the virtual environment you want to use:
 
-- NumPy
-- SciPy
-- pandas
-- Matplotlib
-- Plotly
-- Jupyter/IPython
+```bash
+python -m pip install -r requirements.txt
+```
 
-Install the required packages in the Python environment selected by VS Code or
-Jupyter. The repository does not currently include a pinned requirements file.
+The requirements include the scientific-computing libraries used by the code
+and Jupyter/IPython packages for running the notebooks.
 
 ## Running the notebooks
 
-The modules in `local_version` use imports such as `from sys_params import ...`.
-For this reason, launch Jupyter with `local_version` as the working directory:
+The modules use imports such as `from sys_params import ...`. For this reason,
+launch Jupyter from the repository root directory:
 
 ```bash
-cd local_version
 jupyter notebook
 ```
 
 Then open either notebook:
 
 - `optical_dimers.ipynb` for the main optical-dimer calculations
-- `entanglement.ipynb` for two-photon density matrices and entanglement analysis
+- `entanglement.ipynb` for two-photon density matrices and entanglement analysis 
 
 The notebooks contain the parameter choices, simulation steps, plotting, and
 analysis specific to the calculation being run.
 
 ## Analysis classes
 
-`analysis.py` provides three layers of analysis:
+The analysis classes across `analysis.py`, `metrology.py`, and
+`photon_state.py` are:
 
 - `CoreAnalysis`: builds the Liouvillian propagator, initializes the density
-   matrix, and prepares state projections.
+  matrix, and prepares state projections.
 - `OpticalDimerAnalysis`: calculates directional intensity and delayed second-
-   order correlations.
+  order correlations.
 - `EntanglementAnalysis`: calculates unintegrated two-photon density matrices.
-- `QuantumMetrologyAnalysis`: Under development...
+- `QuantumMetrologyAnalysis`: computes classical and quantum Fisher
+  information for two-photon density matrices via central finite differences.
+- `TwoPhotonState`: calculates steady-state Wigner-Weisskopf two-photon
+  amplitudes and frequency-integrated two-photon density matrices.
 
-The reusable modules can also be imported from scripts launched inside
-`local_version`:
+The reusable modules can also be imported from scripts launched in the
+repository root:
 
 ```python
-from analysis import CoreAnalysis, OpticalDimerAnalysis, EntanglementAnalysis
+from analysis import CoreAnalysis, OpticalDimerAnalysis, EntanglementAnalysis, QuantumMetrologyAnalysis
+from photon_state import TwoPhotonState
 from br_tensor import BlochRedfieldCalculator
 from rates import CombinedRates
 from sys_params import ConfigParameters, SystemParameters
@@ -76,7 +75,7 @@ from sys_params import ConfigParameters, SystemParameters
 
 ## Input data
 
-Dipole-position configurations are stored in
-`local_version/files/dipole_positions/`. The available CSV files describe the
-supported relative dipole orientations, including horizontal, parallel,
-opposite, orthogonal, and 45-degree configurations.
+Dipole-position configurations are stored in `files/dipole_positions/`. The
+available CSV files describe the supported relative dipole orientations,
+including horizontal, parallel, opposite, orthogonal, and 45-degree
+configurations.

@@ -1,12 +1,13 @@
 import numpy as np
-from concurrent.futures import ProcessPoolExecutor, as_completed
+import matplotlib.pyplot as plt
+from concurrent.futures import ThreadPoolExecutor, as_completed
 
 def zero_func(w: float) -> float:
     return 0.0
 
 def _compute_phi_chunk(start_idx: int, tau_chunk: np.ndarray, omega: np.ndarray, coeff_real: np.ndarray, coeff_imag: np.ndarray):
     """
-    Module-level function for pickling by ProcessPoolExecutor.
+    Compute one delay chunk for the vectorised displacement correlation.
     """
     wt = np.outer(omega, tau_chunk)
     integrand = coeff_real[:, None] * np.cos(wt) - 1j * coeff_imag[:, None] * np.sin(wt)
@@ -47,7 +48,7 @@ class CombinedRates:
         self.J = system_params.J
         self.gamma_q1 = system_params.gamma_q1
 
-        if self.integration_method == 'vectorised':
+        if self.mode == 'polaron' and self.integration_method == 'vectorised':
             self.omega_integral = np.linspace(1.0e-4, 1500, 10000)
             self.Jw = self.J_vib(self.omega_integral)
             if self.T_vib == 0.0:
@@ -113,7 +114,10 @@ class CombinedRates:
         """
         Evaluate the inverse Bose-Einstein thermal occupation factor.
         """
-        return (np.exp(np.abs(w) * beta) - 1.0)
+        exponent = np.abs(w) * beta
+        if exponent > 700.0:
+            return np.inf
+        return np.exp(exponent) - 1.0
     
 
     def _thermal_occupation(self, w: float, T: float) -> float:
@@ -198,7 +202,7 @@ class CombinedRates:
 
             batch_starts = range(0, len(tau_values), batch_size)
             
-            with ProcessPoolExecutor() as executor:
+            with ThreadPoolExecutor(max_workers=min(4, max(1, len(batch_starts)))) as executor:
                 futures = []
                 for start in batch_starts:
                     tau_chunk = tau_values[start:start + batch_size]
@@ -285,4 +289,3 @@ class CombinedRates:
                              [self.kappa()**2, self.kappa()**2, self.kappa()**4, 1.0],
                              [self.kappa()**2, self.kappa()**2, 1.0, self.kappa()**4]])
         return None
-

@@ -16,7 +16,7 @@ import matplotlib.animation as animation
 from matplotlib.animation import FuncAnimation
 import statistics as st
 
-import matplotlib
+
 from scipy.ndimage import gaussian_filter1d
 
 from scipy.signal import fftconvolve, wiener
@@ -142,6 +142,11 @@ class ConfigParameters:
 
         return dipole_vector, dir1_vec, dir2_vec
 
+    def get_dipole_positions(self) -> np.ndarray:
+        """Return the emitter coordinates from the configured position file."""
+        dipole_positions = pd.read_csv(self.file_path).to_numpy()
+        return dipole_positions[:, :3]
+
     def get_dipole_parameters(self) -> tuple:
         """
         Compute the directional parameters for all dipoles.
@@ -196,6 +201,10 @@ class SystemParameters:
         Transition energy of the first dipole in eV.
     E_q2_eV : float
         Transition energy of the second dipole in eV.
+    E_L_eV : float, default: 0.0
+        Coherent-drive laser energy in eV. It is used only when
+        ``config_params.pump == 'coh'``; site-based and undriven dynamics
+        remain in the laboratory frame.
     d1_debye : float, default: 10.0
         Dipole moment magnitude of the first dipole in Debye.
     d2_debye : float, default: 10.0
@@ -204,10 +213,8 @@ class SystemParameters:
         Incoherent pumping rate for the first dipole in ps^-1.
     gamma_p_2 : float, default: 0.0
         Incoherent pumping rate for the second dipole in ps^-1.
-    Omega_1 : float, default: 0.0
-        Coherent driving Rabi frequency for the first dipole in ps^-1.
-    Omega_2 : float, default: 0.0
-        Coherent driving Rabi frequency for the second dipole in ps^-1.
+    rabi_mag : float
+        Bare coherent-drive Rabi-frequency magnitude in ps^-1.
     r_nm : float, default: 2.0
         Separation distance between the dipoles in nanometers.
     T_opt : float, optional
@@ -215,21 +222,21 @@ class SystemParameters:
     T_vib : float, optional
         Temperature of the vibrational bath in Kelvin.
     """
-    def __init__(self, constants, config_params, E_q1_eV: float, E_q2_eV: float, d1_debye: float = 10.0, d2_debye: float = 10.0, gamma_p_1: float = 1.0, gamma_p_2: float = 1.0, Omega_1: float = 0.0, Omega_2: float = 0.0, omega_L: float = 0.0, r_nm: float = 2.0, T_opt: float = 0.0, T_vib: float = 0.0):
+    def __init__(self, constants, config_params, E_q1_eV: float, E_q2_eV: float, E_L_eV: float = 0.0, d1_debye: float = 15.0, d2_debye: float = 15.0, gamma_p_1: float = 1.0, gamma_p_2: float = 1.0, r_nm: float = 2.0, T_opt: float = 0.0, T_vib: float = 0.0, k_L_hat: np.ndarray = np.array([0.0, 0.0, 1.0]), rabi_mag: float = 0.0):
         self.constants = constants
         self.config_params = config_params
         self.E_q1_eV = E_q1_eV
         self.E_q2_eV = E_q2_eV
+        self.E_L_eV = E_L_eV
         self.d1_debye = d1_debye
         self.d2_debye = d2_debye
         self.gamma_p_1 = gamma_p_1
         self.gamma_p_2 = gamma_p_2
-        self.Omega_1 = Omega_1
-        self.Omega_2 = Omega_2
-        self.omega_L = omega_L
         self.r_nm = r_nm
         self.T_opt = T_opt
         self.T_vib = T_vib
+        self.k_L_hat = k_L_hat
+        self.rabi_mag = rabi_mag
         
     def calculate_parameters(self) -> None:
         """
@@ -239,11 +246,16 @@ class SystemParameters:
         self.E_q1 = self.E_q1_eV * self.constants.eV
         self.E_q2 = self.E_q2_eV * self.constants.eV
 
+        self.E_L = self.E_L_eV * self.constants.eV
+
         self.omega_q1 = self.E_q1 / self.constants.hbar_ps
         self.k_q1 = self.omega_q1 / self.constants.c_ps
         
         self.omega_q2 = self.E_q2 / self.constants.hbar_ps
         self.k_q2 = self.omega_q2 / self.constants.c_ps
+        
+        self.omega_L = self.E_L / self.constants.hbar_ps # This is laser diving freq
+        self.k_L = self.omega_L / self.constants.c_ps
 
         self.r_hat, self.d1_hat, self.d2_hat = self.config_params.get_dipole_parameters()
 
@@ -253,6 +265,8 @@ class SystemParameters:
 
         self.d_1_vec = self.d_1 * self.d1_hat
         self.d_2_vec = self.d_2 * self.d2_hat
+ 
+        self.k_L_vec = self.k_L * self.k_L_hat # laser propagation direction
 
         self.r = self.r_nm * self.constants.nm
         self.r_vec = self.r * self.r_hat
@@ -266,6 +280,16 @@ class SystemParameters:
         self.gamma_q1 = 1.0 / self.tau_L1
         self.gamma_q2 = 1.0 / self.tau_L2
 
+        self.gamma_p_1 = 1.0 * self.gamma_q1
+        self.gamma_p_2 = 1.0 * self.gamma_q2
+
+        self.Rabi_mag = self.rabi_mag
+        self.Rabi_1 = self.Rabi_mag * np.sqrt(
+            1.0 - np.dot(self.d1_hat, self.k_L_hat) ** 2
+        )
+        self.Rabi_2 = self.Rabi_mag * np.sqrt(
+            1.0 - np.dot(self.d2_hat, self.k_L_hat) ** 2
+        )
 
     def get_gamma(self, omega: float) -> float:
         """

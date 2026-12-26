@@ -1,10 +1,10 @@
 from sys_params import *
-from system_ops import *
-from spectral_dens import *
+from system_ops import * 
 from rates import *
 
 
 import numpy as np
+import matplotlib.pyplot as plt
 from concurrent.futures import ThreadPoolExecutor
 
 class BlochRedfieldCalculator:
@@ -108,35 +108,54 @@ class BlochRedfieldCalculator:
         ])
 
         return F
-
+    
     def BR_tensor_opt(self) -> np.ndarray:
         a_ops_S_opt, trans_freq = self._calc_a_ops_freq(self.a_ops_opt)
-        
-        Gamma_opt_0 = self._Gamma_gen(self.Gamma_opt, trans_freq, shift_w=self.system_params.omega_L)
+         
+        omega_frame = self.system_params.omega_L if self.pump == 'coh' else 0.0
+        # Gamma_opt_0 = self._Gamma_gen(self.Gamma_opt, trans_freq, shift_w=omega_frame)
+        Gamma_opt_pos = self._Gamma_gen(self.Gamma_opt, trans_freq, shift_w=omega_frame)
+        Gamma_opt_neg = self._Gamma_gen(self.Gamma_opt, trans_freq, shift_w=-omega_frame)
         
         R_opt = np.zeros((self.dim**2, self.dim**2), dtype=complex)
-
         k_q = np.reshape(np.ones_like(trans_freq) * self.system_params.k_q1, (self.dim, self.dim))
         k_q_r = k_q * self.system_params.r 
         F = self.mathcal_F(k_q_r) 
-
         for x in range(len(a_ops_S_opt)):
             A_a = a_ops_S_opt[x]
             for y in range(len(a_ops_S_opt)):
+                if (x % 2) == (y % 2):
+                    continue
                 A_b = a_ops_S_opt[y]
 
-                Gamma_Opt = np.tile(Gamma_opt_0, (2, 2, 1))
-                G_ab = Gamma_Opt[x, y].reshape(self.dim, self.dim)
-                G_ab = G_ab * F[x, y]
+                # Gamma_Opt = np.tile(Gamma_opt_0, (2, 2, 1))
+                # G_ab = Gamma_Opt[x, y].reshape(self.dim, self.dim)
+                # G_ab = G_ab * F[x, y]
+
+                Gamma_Opt_pos = np.tile(Gamma_opt_pos, (2, 2, 1))
+                Gamma_Opt_neg = np.tile(Gamma_opt_neg, (2, 2, 1))
+                G_pos = Gamma_Opt_pos[x, y].reshape(self.dim, self.dim) * F[x, y]
+                G_neg = Gamma_Opt_neg[x, y].reshape(self.dim, self.dim) * F[x, y]
+
+                G_3 = G_pos if (x % 2 == 0) else G_neg
+                G_4 = G_pos if (y % 2 == 0) else G_neg
+                G_1_T = np.transpose(G_neg) if (y % 2 == 0) else np.transpose(G_pos)
+                G_2_T = np.transpose(G_neg) if (x % 2 == 0) else np.transpose(G_pos)
                 
                 P_ab = self.P_vib[x, y] if self.mode == 'polaron' else 1.0
                 
-                R_opt += -0.5 * (np.kron(np.dot(A_a, np.multiply(A_b, np.transpose(G_ab))), np.transpose(np.eye(self.dim, self.dim)))
-                        - np.kron(np.multiply(np.transpose(G_ab), A_a), np.transpose(A_b))
-                        + np.kron(np.eye(self.dim, self.dim), np.transpose(np.dot(np.multiply(A_a, G_ab), A_b)))
-                        - np.kron(A_a, np.transpose(np.multiply(A_b, G_ab)))) * P_ab 
-                
+                # R_opt += -0.5 * (np.kron(np.dot(A_a, np.multiply(A_b, np.transpose(G_ab))), np.transpose(np.eye(self.dim, self.dim)))
+                #         - np.kron(np.multiply(np.transpose(G_ab), A_a), np.transpose(A_b))
+                #         + np.kron(np.eye(self.dim, self.dim), np.transpose(np.dot(np.multiply(A_a, G_ab), A_b)))
+                #         - np.kron(A_a, np.transpose(np.multiply(A_b, G_ab)))) * P_ab
+                R_opt += -0.5 * (np.kron(np.dot(A_a, np.multiply(A_b, G_1_T)), np.transpose(np.eye(self.dim, self.dim)))
+                        - np.kron(np.multiply(G_2_T, A_a), np.transpose(A_b))
+                        + np.kron(np.eye(self.dim, self.dim), np.transpose(np.dot(np.multiply(A_a, G_3), A_b)))
+                        - np.kron(A_a, np.transpose(np.multiply(A_b, G_4)))) * P_ab
+                 
         return R_opt
+
+    
 
     def BR_tensor_vibcoup(self) -> np.ndarray:
         if self.mode == 'weak':
@@ -175,7 +194,6 @@ class BlochRedfieldCalculator:
             tensor += self.Liouvillian()
             
         return tensor
-
 
 
 

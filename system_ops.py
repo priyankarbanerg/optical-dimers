@@ -1,4 +1,5 @@
 import numpy as np
+import matplotlib.pyplot as plt
 
 def pauli_matrices() -> tuple:
     """
@@ -82,10 +83,11 @@ class SystemOperators:
 
         omega_1_shifted = self.system_params.omega_q1 - shift
         omega_2_shifted = self.system_params.omega_q2 - shift
-        
-        detun_laser = ((omega_1_shifted + omega_2_shifted) / 2.0) - self.system_params.omega_L
+         
+        omega_frame = self.system_params.omega_L if self.pump == 'coh' else 0.0
+        detun_laser = ((omega_1_shifted + omega_2_shifted) / 2.0) - omega_frame
         detun_qubits = (omega_2_shifted - omega_1_shifted) / 2.0
-        
+        self.laser_detuning = detun_laser
         J_scaled = self.system_params.J * DB_factor
 
         H = (detun_laser - detun_qubits) * self.sp1 @ self.sm1 + \
@@ -94,10 +96,20 @@ class SystemOperators:
 
         if self.pump == 'coh':
             if self.mode != 'weak':
-                raise ValueError("Coherent driving is strictly limited to the 'weak' coupling mode.")
+                raise ValueError("Coherent driving is currently limited to the 'weak' coupling mode.")
             
-            H_d = (self.system_params.Omega_1) * (self.sp1 + self.sm1) + \
-                  (self.system_params.Omega_2) * (self.sp2 + self.sm2)
+            positions = np.vstack((-0.5 * self.system_params.r_vec, 0.5 * self.system_params.r_vec))
+            phases = positions @ self.system_params.k_L_vec
+            # H_d = self.system_params.Rabi_mag * (
+            #     np.exp(1j * phases[0]) * self.sp1 + np.exp(-1j * phases[0]) * self.sm1
+            # ) + self.system_params.Rabi_mag * (
+            #     np.exp(1j * phases[1]) * self.sp2 + np.exp(-1j * phases[1]) * self.sm2
+            # )
+            H_d = self.system_params.Rabi_1 * (
+                np.exp(1j * phases[0]) * self.sp1 + np.exp(-1j * phases[0]) * self.sm1
+            ) + self.system_params.Rabi_2 * (
+                np.exp(1j * phases[1]) * self.sp2 + np.exp(-1j * phases[1]) * self.sm2
+            )  
             H += H_d
 
         return H
